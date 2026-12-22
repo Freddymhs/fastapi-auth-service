@@ -56,4 +56,4 @@ async def me(
 
     async with async_session_factory() as session, session.begin():
         service = AuthService(session)
-        return await service.get_me(current_user.user_id)
+        return await service.get_me(current_user.uuid)

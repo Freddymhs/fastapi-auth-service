@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,7 +97,7 @@ class AuthService:
 
         return TokenResponse(access_token=access, refresh_token=refresh)
 
-    async def get_me(self, user_id: str) -> UserResponse:
+    async def get_me(self, user_id: UUID) -> UserResponse:
         user = await self._repo.get(user_id)
         if not user:
             raise NotFoundError("User")
