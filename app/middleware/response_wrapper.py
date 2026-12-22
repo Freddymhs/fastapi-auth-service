@@ -63,5 +63,5 @@ async def _read_body(response: Response) -> bytes:
         async for chunk in body_iterator:
             body_parts.append(chunk if isinstance(chunk, bytes) else chunk.encode())
     elif hasattr(response, "body"):
-        body_parts.append(response.body)
+        body_parts.append(bytes(response.body))
     return b"".join(body_parts)
