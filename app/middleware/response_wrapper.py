@@ -6,6 +6,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 SKIP_PATHS = {"/docs", "/redoc", "/openapi.json"}
+# The new body has its own values for these.
+BODY_HEADERS = {"content-length", "content-type"}
 
 
 class ResponseWrapperMiddleware(BaseHTTPMiddleware):
@@ -36,15 +38,16 @@ class ResponseWrapperMiddleware(BaseHTTPMiddleware):
         }
 
         content = json.dumps(wrapped, ensure_ascii=False).encode()
-        headers = dict(response.headers)
-        headers["content-length"] = str(len(content))
-
-        return Response(
+        wrapped_response = Response(
             content=content,
             status_code=response.status_code,
-            headers=headers,
             media_type="application/json",
         )
+        # append, not a dict: Set-Cookie may appear more than once.
+        for name, value in response.headers.items():
+            if name not in BODY_HEADERS:
+                wrapped_response.headers.append(name, value)
+        return wrapped_response
 
 
 def _should_skip(path: str, response: Response) -> bool:

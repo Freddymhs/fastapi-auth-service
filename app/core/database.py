@@ -11,6 +11,8 @@ from app.config import settings
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,
+    # SQL logs and database errors would otherwise print emails and password hashes.
+    hide_parameters=True,
     pool_pre_ping=True,
 )
 
