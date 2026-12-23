@@ -1,4 +1,4 @@
-"""Seed script — creates initial development data.
+"""Seed script — creates initial development data. Run the migrations first.
 
 Usage:
     python seed.py
@@ -9,9 +9,9 @@ import logging
 
 from sqlalchemy import select
 
-from app.core.database import async_session_factory, engine
+from app.config import settings
+from app.core.database import async_session_factory
 from app.core.security import hash_password
-from app.models.base import Base
 from app.models.user import User, UserRole
 
 logger = logging.getLogger(__name__)
@@ -33,8 +33,9 @@ SEED_USERS = [
 
 
 async def seed() -> None:
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if not settings.DEBUG:
+        msg = "These accounts have public passwords: seed.py only runs with DEBUG=true"
+        raise RuntimeError(msg)
 
     async with async_session_factory() as session, session.begin():
         for user_data in SEED_USERS:

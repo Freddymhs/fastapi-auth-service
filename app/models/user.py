@@ -7,6 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
 
+FULL_NAME_MAX_LENGTH = 255
+
 
 class UserRole(enum.StrEnum):
     ADMIN = "admin"
@@ -21,6 +23,6 @@ class User(Base, TimestampMixin):
     )
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
-    full_name: Mapped[str] = mapped_column(String(255), default="")
+    full_name: Mapped[str] = mapped_column(String(FULL_NAME_MAX_LENGTH), default="")
     role: Mapped[UserRole] = mapped_column(String(50), default=UserRole.USER)
     is_active: Mapped[bool] = mapped_column(default=True)

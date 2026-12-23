@@ -6,7 +6,9 @@ Servicio de autenticación que armé para tener listo un módulo de JWT auth reu
 
 ```bash
 cp .env.example .env
-docker compose up
+echo "JWT_SECRET_KEY=$(openssl rand -hex 32)" >> .env
+docker compose up -d
+docker compose exec api alembic upgrade head
 ```
 
 - API: http://localhost:8000
@@ -19,14 +21,16 @@ docker compose up
 |--------|----------|------|-------------|
 | POST | `/api/v1/auth/register` | Public | Register new user |
 | POST | `/api/v1/auth/login` | Public | Login, returns JWT tokens |
-| POST | `/api/v1/auth/refresh` | Public | Refresh access token |
+| POST | `/api/v1/auth/refresh` | Public | Swap a refresh token (single use) for a new pair |
+| POST | `/api/v1/auth/logout` | Public | Revoke the session of a refresh token |
 | GET | `/api/v1/auth/me` | Bearer | Get current user |
 
 ## Features
 
 - **Uniform response contract** — All responses wrapped in `{statusCode, data, meta}`
-- **JWT auth** — Access + refresh tokens, role-based guards, `@public` decorator
-- **Rate limiting** — Configurable via env vars (slowapi)
+- **JWT auth** — Access + refresh tokens, role-based guards; every `/api/v1` route needs a token unless marked `@public`
+- **Rate limiting** — Per IP, with a stricter limit on login and register; configurable via env vars (slowapi). Counters live in each process. Behind a reverse proxy set `FORWARDED_ALLOW_IPS` to the proxy address, or every client shares one IP and one limit. Never set it to `*`: clients could then invent their IP and skip the limit
+- **Single-use refresh tokens** — Sending the same refresh token twice closes that session, so the frontend must run one refresh at a time (also across tabs). After logout the access token still works until it expires
 - **Security headers** — Equivalent to Helmet (CSP, HSTS, X-Frame, etc.)
 - **CORS** — Configurable origins via env var
 - **Correlation ID** — `X-Request-ID` header per request, propagated to logs
@@ -66,7 +70,7 @@ docker compose exec api python seed.py
 - **PostgreSQL 16** — Database
 - **Pydantic v2** — Schemas + Settings
 - **Alembic** — Migrations
-- **PyJWT** + **passlib/bcrypt** — Auth
+- **PyJWT** + **bcrypt** — Auth
 - **slowapi** — Rate limiting
 - **Ruff** — Linter + Formatter
 - **mypy** — Type checking

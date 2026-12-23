@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, Request
 
 from app.core.decorators import public
 from app.core.guards import AuthError, CurrentUser, get_current_user
-from app.dependencies import get_db_session
+from app.core.rate_limit import limit_auth_attempts
+from app.dependencies import DbSession
 from app.schemas.auth import (
     LoginRequest,
     RefreshRequest,
@@ -18,9 +18,11 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
 
 @auth_router.post("/register", response_model=UserResponse, status_code=201)
 @public
+@limit_auth_attempts
 async def register(
+    request: Request,
     data: RegisterRequest,
-    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+    session: DbSession,
 ) -> UserResponse:
     service = AuthService(session)
     return await service.register(data)
@@ -28,9 +30,11 @@ async def register(
 
 @auth_router.post("/login", response_model=TokenResponse)
 @public
+@limit_auth_attempts
 async def login(
+    request: Request,
     data: LoginRequest,
-    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+    session: DbSession,
 ) -> TokenResponse:
     service = AuthService(session)
     return await service.login(data)
@@ -40,10 +44,20 @@ async def login(
 @public
 async def refresh(
     data: RefreshRequest,
-    session: AsyncSession = Depends(get_db_session),  # noqa: B008
+    session: DbSession,
 ) -> TokenResponse:
     service = AuthService(session)
     return await service.refresh(data)
+
+
+@auth_router.post("/logout", status_code=204)
+@public
+async def logout(
+    data: RefreshRequest,
+    session: DbSession,
+) -> None:
+    service = AuthService(session)
+    await service.logout(data)
 
 
 @auth_router.get("/me", response_model=UserResponse)

@@ -9,7 +9,7 @@ async def test_health_returns_uniform_contract(async_client: AsyncClient) -> Non
     assert "data" in body
     assert "meta" in body
     assert body["data"]["status"] == "ok"
-    assert "db" in body["data"]
+    assert body["data"]["db"] == "connected"
     assert "timestamp" in body["meta"]
     assert "path" in body["meta"]
 

@@ -1,5 +1,7 @@
 from collections.abc import AsyncGenerator
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import async_session_factory
@@ -8,3 +10,8 @@ from app.core.database import async_session_factory
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     async with async_session_factory() as session, session.begin():
         yield session
+
+
+# scope="function" commits before the response is sent. With the default scope the
+# client could get a 201 for data that is not saved yet, or that fails to be saved.
+DbSession = Annotated[AsyncSession, Depends(get_db_session, scope="function")]

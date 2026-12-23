@@ -1,9 +1,13 @@
+from http import HTTPStatus
 from typing import Any
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+from starlette.exceptions import HTTPException
 
+from app.config import settings
 from app.core.context import REQUEST_ID
 
 
@@ -12,7 +16,7 @@ def _build_error_response(
     error_code: str,
     message: str,
     path: str,
-    details: list[dict[str, str]] | None = None,
+    details: Any = None,
 ) -> JSONResponse:
     from datetime import UTC, datetime
 
@@ -65,10 +69,39 @@ class DomainValidationError(DomainError):
 
 
 async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
-    return _build_error_response(
+    response = _build_error_response(
         status_code=exc.http_status,
         error_code=exc.code,
         message=exc.message,
+        path=request.url.path,
+    )
+    if exc.http_status == HTTPStatus.UNAUTHORIZED:
+        response.headers["WWW-Authenticate"] = "Bearer"
+    return response
+
+
+async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    """Any HTTPException, raised by an endpoint or by the framework (unknown route)."""
+    is_standard = exc.status_code in set(HTTPStatus)
+    status = HTTPStatus(exc.status_code) if is_standard else None
+    detail: Any = exc.detail
+    is_text = isinstance(detail, str)
+    response = _build_error_response(
+        status_code=exc.status_code,
+        error_code=status.name if status else "HTTP_ERROR",
+        message=detail if is_text else (status.phrase if status else "Error"),
+        path=request.url.path,
+        details=None if is_text else detail,
+    )
+    response.headers.update(exc.headers or {})
+    return response
+
+
+def internal_error_response(request: Request) -> JSONResponse:
+    return _build_error_response(
+        status_code=500,
+        error_code="INTERNAL_SERVER_ERROR",
+        message="Internal server error",
         path=request.url.path,
     )
 
@@ -90,3 +123,20 @@ async def validation_exception_handler(
         path=request.url.path,
         details=details,
     )
+
+
+def rate_limited_response(request: Request) -> JSONResponse:
+    response = _build_error_response(
+        status_code=429,
+        error_code="RATE_LIMITED",
+        message="Too many requests",
+        path=request.url.path,
+    )
+    response.headers["Retry-After"] = str(settings.RATE_LIMIT_SECONDS)
+    return response
+
+
+async def rate_limit_exceeded_handler(
+    request: Request, _exc: RateLimitExceeded
+) -> JSONResponse:
+    return rate_limited_response(request)

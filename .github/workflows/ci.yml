@@ -10,6 +10,21 @@ jobs:
   lint-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_db
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v4
 
@@ -34,3 +49,20 @@ jobs:
         run: pytest --tb=short
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/app_db
+
+  docker-image:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with a .env present
+        run: |
+          echo "CANARY=must-not-reach-the-image" > .env
+          docker build --target prod --tag auth-service:ci .
+
+      - name: Image does not run as root
+        run: test "$(docker run --rm auth-service:ci id -u)" != "0"
+
+      - name: Image does not contain .env
+        run: docker run --rm auth-service:ci test ! -e .env

@@ -5,9 +5,11 @@ import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.database import async_session_factory
 from app.core.decorators import PUBLIC_ROUTE_KEY
 from app.core.exceptions import DomainError
-from app.core.security import decode_token
+from app.core.security import decode_token, token_user_id
+from app.repositories.user import UserRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -45,6 +47,7 @@ async def get_current_user(
 
     try:
         payload = decode_token(credentials.credentials)
+        user_id = token_user_id(payload)
     except jwt.ExpiredSignatureError as err:
         raise AuthError("Token expired") from err
     except jwt.InvalidTokenError as err:
@@ -53,14 +56,16 @@ async def get_current_user(
     if payload.get("type") != "access":
         raise AuthError("Invalid token type")
 
-    subject = payload.get("sub")
-    if not subject:
-        raise AuthError("Invalid token payload")
+    # Role and status come from the database, so demoting or disabling an account
+    # takes effect on the next request instead of when the token expires.
+    # The session is closed right here: held until the end of the request, every slow
+    # endpoint would keep a connection and the pool would run out.
+    async with async_session_factory() as session:
+        user = await UserRepository(session).get(user_id)
+    if user is None or not user.is_active:
+        raise AuthError("Invalid token")
 
-    return CurrentUser(
-        user_id=subject,
-        role=payload.get("role", "user"),
-    )
+    return CurrentUser(user_id=str(user.id), role=str(user.role))
 
 
 def require_roles(*allowed_roles: str) -> Any:
